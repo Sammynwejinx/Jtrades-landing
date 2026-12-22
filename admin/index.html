@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>JTrade Admin</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0b0f14;color:#fff;padding:20px;max-width:700px;margin:auto}
+h1{font-weight:500;font-size:26px;margin:10px 0 18px}
+input{width:100%;padding:13px 16px;border-radius:12px;border:0;font-size:16px;margin-bottom:10px}
+button{font:500 14px system-ui,sans-serif;border:0;border-radius:50px;padding:10px 16px;cursor:pointer}
+.main{background:#1f8a45;color:#fff;padding:13px 24px;font-size:16px}
+.card{background:#ffffff12;border:1px solid #ffffff20;border-radius:16px;padding:16px;margin-bottom:12px}
+.top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.stars{color:#ffc933}
+.badge{font-size:12px;padding:3px 10px;border-radius:50px}
+.live{background:#1f8a45}.wait{background:#a8741a}
+p.c{margin:10px 0;overflow-wrap:anywhere;line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.ok{background:#1f8a45;color:#fff}.hide{background:#555;color:#fff}.del{background:#b3261e;color:#fff}
+.err{color:#ff8a80;margin-top:10px}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>JTrade Admin</h1>
+  <input id="em" type="email" placeholder="Email" autocomplete="username">
+  <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+  <button class="main" id="go">Sign in</button>
+  <div class="err" id="err"></div>
+</div>
+<div id="panel" style="display:none">
+  <div class="bar"><h1>Reviews</h1><button class="hide" id="out">Sign out</button></div>
+  <div id="list"></div>
+</div>
+<script>
+var B='https://lkwxnmukrmnwawxaihzi.supabase.co';
+var K='sb_publishable_WjLbYm2-lEi0iaTgRj28mg_XiC3o6OM';
+var T=sessionStorage.getItem('jt');
+var $=function(i){return document.getElementById(i)};
+function H(extra){var h={apikey:K,Authorization:'Bearer '+T,'Content-Type':'application/json'};for(var k in extra)h[k]=extra[k];return h}
+
+function show(){
+  $('login').style.display=T?'none':'block';
+  $('panel').style.display=T?'block':'none';
+  if(T)load();
+}
+$('go').onclick=function(){
+  $('err').textContent='';
+  fetch(B+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:K,'Content-Type':'application/json'},
+    body:JSON.stringify({email:$('em').value.trim(),password:$('pw').value})})
+  .then(function(r){return r.json()})
+  .then(function(d){
+    if(d.access_token){T=d.access_token;sessionStorage.setItem('jt',T);$('pw').value='';show()}
+    else{$('err').textContent='Wrong email or password.'}
+  }).catch(function(){$('err').textContent='No connection.'});
+};
+$('out').onclick=function(){T=null;sessionStorage.removeItem('jt');show()};
+
+function load(){
+  fetch(B+'/rest/v1/reviews?select=*&order=created_at.desc',{headers:H()})
+  .then(function(r){if(r.status==401){T=null;sessionStorage.removeItem('jt');show();throw 0}return r.json()})
+  .then(draw).catch(function(){});
+}
+function act(id,method,body){
+  fetch(B+'/rest/v1/reviews?id=eq.'+id,{method:method,headers:H({Prefer:'return=minimal'}),body:body?JSON.stringify(body):undefined})
+  .then(load);
+}
+function btn(text,cls,fn){var b=document.createElement('button');b.className=cls;b.textContent=text;b.onclick=fn;return b}
+function draw(rows){
+  var l=$('list');l.innerHTML='';
+  if(!Array.isArray(rows)||!rows.length){l.textContent='No reviews yet.';return}
+  rows.forEach(function(r){
+    var c=document.createElement('div');c.className='card';
+    var t=document.createElement('div');t.className='top';
+    var n=document.createElement('strong');n.textContent=r.name;
+    var s=document.createElement('span');s.className='stars';s.textContent='★'.repeat(r.rating)+'☆'.repeat(5-r.rating);
+    var bd=document.createElement('span');bd.className='badge '+(r.approved?'live':'wait');bd.textContent=r.approved?'Showing':'Waiting';
+    t.appendChild(n);t.appendChild(s);t.appendChild(bd);
+    var p=document.createElement('p');p.className='c';p.textContent=r.comment;
+    var row=document.createElement('div');row.className='row';
+    if(r.approved){row.appendChild(btn('Hide','hide',function(){act(r.id,'PATCH',{approved:false})}))}
+    else{row.appendChild(btn('Approve','ok',function(){act(r.id,'PATCH',{approved:true})}))}
+    row.appendChild(btn('Delete','del',function(){if(confirm('Delete this review for good?'))act(r.id,'DELETE')}));
+    c.appendChild(t);c.appendChild(p);c.appendChild(row);l.appendChild(c);
+  });
+}
+show();
+</script>
+</body>
+</html>
